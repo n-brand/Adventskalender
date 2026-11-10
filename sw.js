@@ -1,6 +1,6 @@
 // Service worker: makes the calendar installable and usable offline.
 // Pages are fetched network-first so updates show up; the cache is the offline fallback.
-const CACHE = "adventskalender-v3";
+const CACHE = "adventskalender-v4";
 const FILES = [
   "./", "./index.html", "./manifest.webmanifest",
   "./icons/icon.svg", "./icons/icon-192.png", "./icons/icon-512.png",

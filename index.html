@@ -132,6 +132,10 @@
   dialog[open] { animation: pop .35s ease-out; }
   @keyframes pop { from { transform: scale(.85) rotateX(20deg); opacity: 0; } }
   .card { padding: 36px 30px 28px; text-align: center; }
+  /* Christmas picture on a dark panel (message dialog, review list, ?bilder gallery) */
+  .d-image { margin: 0 0 18px; border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse at 50% 40%, #1f3556, var(--night)); }
+  .d-image svg { display: block; width: 100%; height: 150px; animation: fade-in .6s .15s both; }
+  @keyframes fade-in { from { opacity: 0; transform: scale(.92); } }
   .card .date { color: var(--red); font-size: .8rem; letter-spacing: .16em; text-transform: uppercase; margin: 0; }
   .card h2 { font-weight: normal; margin: 6px 0 18px; color: var(--green); }
   .card blockquote { margin: 0; font-size: clamp(1.15rem, 4vw, 1.4rem); line-height: 1.5; }
@@ -150,11 +154,22 @@
   .review .card { text-align: left; }
   .review h2 { text-align: center; margin-top: 0; outline: none; }
   .review ol { list-style: none; margin: 0; padding: 0; }
-  .review li { padding: 12px 0; border-top: 1px solid rgba(43,36,32,.12); }
+  .review li { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid rgba(43,36,32,.12); }
+  .review .r-img { flex: 0 0 96px; }
+  .review .r-img .d-image { margin: 0; }
+  .review .r-img svg { height: auto; animation: none; }
   .review li:first-child { border-top: 0; }
   .review .r-head { color: var(--red); font-size: .75rem; letter-spacing: .14em; text-transform: uppercase; }
   .review .r-quote { margin-top: 4px; line-height: 1.45; }
   .review .card-actions { justify-content: center; }
+
+  /* Test page: all pictures at once (?bilder) */
+  .gallery { max-width: 960px; margin: 0 auto; display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+  .gallery[hidden] { display: none; }
+  .gallery figure { margin: 0; text-align: center; }
+  .gallery .d-image { margin: 0; }
+  .gallery .d-image svg { height: auto; animation: none; }
+  .gallery figcaption { color: var(--gold-soft); font-size: .85rem; margin-top: 6px; }
 
   /* Experiment: doors in different sizes (?groessen or admin checkbox) */
   .grid.sizes {
@@ -186,10 +201,12 @@
     .pill { padding: 6px 12px; font-size: .78rem; }
     .door.opened::after { top: 3px; right: 3px; font-size: .6rem; }
     .card { padding: 26px 20px 22px; }
+    .d-image svg { height: 120px; }
+    .review .r-img { flex-basis: 76px; }
   }
 
   .snow { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
-  header, .grid, footer { position: relative; z-index: 1; }
+  header, .grid, .gallery, footer { position: relative; z-index: 1; }
   /* Soft night-colored backdrop so the snow stays behind all text */
   header, footer {
     background: radial-gradient(ellipse farthest-side, var(--night) 72%, transparent);
@@ -197,7 +214,7 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .snow { display: none; }
-    .door, .door.shake, .door.animating .leaf, dialog[open] { animation: none; transition: none; }
+    .door, .door.shake, .door.animating .leaf, dialog[open], .d-image svg { animation: none; transition: none; }
   }
 </style>
 </head>
@@ -212,6 +229,7 @@
   <button type="button" class="pill" id="review-open" hidden>Alle 24 Botschaften</button>
 </header>
 
+<section class="gallery" id="gallery" hidden></section>
 <main class="grid" id="grid"></main>
 
 <footer>
@@ -244,6 +262,7 @@
 
 <dialog id="dialog">
   <div class="card">
+    <div class="d-image" id="d-image"></div>
     <p class="date" id="d-date"></p>
     <h2 id="d-title"></h2>
     <blockquote id="d-quote"></blockquote>
@@ -280,6 +299,239 @@
     ["Liebe zeigen", "Warte nicht auf Weihnachten, um Liebe zu zeigen. Für jemanden könnte heute der richtige Moment sein."],
     ["Das Wesentliche", "Am Ende erinnern wir uns nicht an die perfekten Tage, sondern an die Menschen, die sie besonders gemacht haben."],
     ["Weihnachtswunder", "Wenn heute Liebe in deinem Herzen wohnt, Frieden deine Seele berührt und jemand an dich denkt, dann ist Weihnachten bereits da."]
+  ];
+
+  // ===== Christmas pictures: one inline SVG per door (index = day - 1) =====
+  const RED = "#c0392b", RED_D = "#8f2a2b", GREEN = "#2f7a57", GREEN_D = "#1f5a40",
+        GOLD = "#e8c47a", GOLD_D = "#b8923f", CREAM = "#fbf6ec", SNOW = "#e3ebf5",
+        BROWN = "#8a5a35", FLAME = "#ffb347";
+  // Wraps a scene in the common viewBox and adds a few background sparkles
+  const svg = body => `<svg viewBox="0 0 160 100" aria-hidden="true" focusable="false">` +
+    [[14, 14, 1.2], [146, 18, 1.4], [24, 80, 1], [141, 70, 1.2], [132, 92, 1]]
+      .map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${CREAM}" opacity=".6"/>`).join("") +
+    body + `</svg>`;
+  // Star with n points around (cx, cy)
+  const star = (cx, cy, R, fill = GOLD, n = 5) => {
+    const pts = [];
+    for (let i = 0; i < n * 2; i++) {
+      const a = -Math.PI / 2 + i * Math.PI / n, r = i % 2 ? R * 0.42 : R;
+      pts.push(`${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)}`);
+    }
+    return `<polygon points="${pts.join(" ")}" fill="${fill}"/>`;
+  };
+  const glow = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#ffcf70" opacity=".15"/>`;
+  const heart = "M80 78C40 52 48 24 70 30c6 2 10 8 10 10 0-2 4-8 10-10 22-6 30 22-10 48z";
+
+  const images = [
+    // 1 Hoffnung: star
+    svg(`${glow(80, 50, 42)}${star(80, 50, 32)}${star(30, 26, 6)}${star(130, 30, 5)}${star(122, 78, 4)}${star(36, 72, 4)}`),
+    // 2 Zeit: hourglass with round bulbs
+    svg(`<path d="M64 20C52 32 62 44 78 50C62 56 52 68 64 80H96C108 68 98 56 82 50C98 44 108 32 96 20Z" fill="${CREAM}" fill-opacity=".1" stroke="${CREAM}" stroke-width="2.5" stroke-linejoin="round"/>
+      <path d="M62 38C60 42 68 47 78 49.5H82C92 47 100 42 98 38C90 40 70 40 62 38Z" fill="${GOLD}"/>
+      <path d="M66 80C68 72 76 68 80 62C84 68 92 72 94 80Z" fill="${GOLD}"/>
+      <path d="M80 50v12" stroke="${GOLD}" stroke-width="1.8"/>
+      <rect x="55" y="12" width="50" height="8" rx="4" fill="${BROWN}"/><rect x="55" y="80" width="50" height="8" rx="4" fill="${BROWN}"/>`),
+    // 3 Liebe: heart hanging from a mistletoe sprig
+    svg(`<path d="M62 47L80 28L98 47" stroke="${GOLD}" stroke-width="2" fill="none" stroke-linejoin="round"/>
+      <g transform="translate(80 90) scale(.85) translate(-80 -86)">
+        <path d="M80 86C40 62 38 32 60 30C72 29 78 36 80 42C82 36 88 29 100 30C122 32 120 62 80 86Z" fill="${RED}"/>
+        <path d="M80 86C108 66 118 50 112 40C108 56 96 70 80 86Z" fill="${RED_D}" opacity=".55"/>
+        <path d="M50 46C49 40 54 36 60 36" stroke="#fff" stroke-opacity=".35" stroke-width="3.500" fill="none" stroke-linecap="round"/>
+      </g>
+      <ellipse cx="67" cy="22" rx="12" ry="4.800" fill="${GREEN}" transform="rotate(-20 67 22)"/>
+      <ellipse cx="93" cy="22" rx="12" ry="4.800" fill="#2a6e4e" transform="rotate(20 93 22)"/>
+      <ellipse cx="72" cy="14" rx="10" ry="4.200" fill="#2a6e4e" transform="rotate(-62 72 14)"/>
+      <ellipse cx="88" cy="14" rx="10" ry="4.200" fill="${GREEN}" transform="rotate(62 88 14)"/>
+      <circle cx="80" cy="25" r="3.400" fill="${CREAM}"/><circle cx="74.500" cy="27.500" r="3.400" fill="${CREAM}"/><circle cx="85.500" cy="27.500" r="3.400" fill="${CREAM}"/>`),
+    // 4 Frieden: dove with olive branch
+    svg(`<path d="M58 52C46 52 34 56 22 62l8 2-8 6h10l-6 7c16-1 28-7 36-13z" fill="${CREAM}"/>
+      <path d="M56 58C46 60 38 63 30 66M58 62C50 65 42 69 34 72" stroke="#cfdcec" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+      <ellipse cx="78" cy="58" rx="26" ry="12" fill="${CREAM}"/><circle cx="102" cy="48" r="8" fill="${CREAM}"/>
+      <path d="M109 47l9 3-9 2z" fill="${GOLD}"/>
+      <path d="M92 56C90 36 74 22 52 16c4 14 8 28 16 40z" fill="#cfdcec"/>
+      <circle cx="104" cy="46" r="1.5" fill="#222"/>
+      <path d="M117 51c7 1 13 5 17 11" stroke="${GREEN}" stroke-width="1.8" fill="none"/>
+      <ellipse cx="124" cy="52" rx="5" ry="2.4" fill="${GREEN}" transform="rotate(-25 124 52)"/>
+      <ellipse cx="129" cy="58" rx="5" ry="2.4" fill="${GREEN}" transform="rotate(35 129 58)"/>
+      <ellipse cx="134" cy="62" rx="5" ry="2.4" fill="${GREEN}" transform="rotate(-10 134 62)"/>`),
+    // 5 Kleine Gesten: gift
+    svg(`<rect x="48" y="44" width="64" height="40" rx="3" fill="${RED}"/><rect x="44" y="34" width="72" height="14" rx="3" fill="${RED_D}"/>
+      <rect x="75" y="34" width="10" height="50" fill="${GOLD}"/>
+      <ellipse cx="68" cy="28" rx="13" ry="7" fill="none" stroke="${GOLD}" stroke-width="4" transform="rotate(-20 68 28)"/>
+      <ellipse cx="92" cy="28" rx="13" ry="7" fill="none" stroke="${GOLD}" stroke-width="4" transform="rotate(20 92 28)"/>
+      <circle cx="80" cy="32" r="4.5" fill="${GOLD}"/>`),
+    // 6 Nächstenliebe: lantern
+    svg(`${glow(80, 52, 38)}<path d="M64 22Q80 2 96 22" fill="none" stroke="${GOLD}" stroke-width="3"/>
+      <path d="M62 30h36l-6-9H68z" fill="${GOLD_D}"/>
+      <path d="M64 30h32l4 46H60z" fill="${GOLD}" fill-opacity=".22" stroke="${GOLD}" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M72 30l-1 46M88 30l1 46" stroke="${GOLD}" stroke-width="1.5" opacity=".6"/>
+      <path d="M80 68C69 59 76 49 80 40c4 9 11 19 0 28z" fill="${FLAME}"/>
+      <rect x="57" y="76" width="46" height="7" rx="2" fill="${GOLD_D}"/>`),
+    // 7 Erinnerungen: candle
+    svg(`${glow(80, 40, 36)}<path d="M80 46C70 36 76 28 80 16c4 12 10 20 0 30z" fill="${FLAME}"/>
+      <ellipse cx="80" cy="38" rx="3" ry="5" fill="#fff3c4"/><path d="M80 46v5" stroke="#333" stroke-width="1.5"/>
+      <rect x="70" y="50" width="20" height="34" rx="2" fill="${CREAM}"/><rect x="83" y="50" width="7" height="34" rx="2" fill="#e6dcc6"/>
+      <ellipse cx="80" cy="86" rx="28" ry="6" fill="${GOLD_D}"/>`),
+    // 8 Mut: fir tree
+    svg(`<rect x="74" y="78" width="12" height="12" fill="#6b4a2b"/>
+      <polygon points="80,12 104,38 56,38" fill="${GREEN}"/><polygon points="80,26 110,58 50,58" fill="#2a6e4e"/>
+      <polygon points="80,42 116,80 44,80" fill="${GREEN_D}"/>${star(80, 12, 8)}
+      <circle cx="72" cy="50" r="3" fill="${RED}"/><circle cx="90" cy="62" r="3" fill="${GOLD}"/>
+      <circle cx="62" cy="72" r="3" fill="${GOLD}"/><circle cx="98" cy="74" r="3" fill="${RED}"/><circle cx="82" cy="36" r="2.5" fill="${RED}"/>`),
+    // 9 Geborgenheit: cosy house
+    svg(`${glow(80, 66, 34)}<ellipse cx="80" cy="88" rx="66" ry="8" fill="${SNOW}"/>
+      <rect x="96" y="22" width="9" height="16" fill="#6b2a20"/>
+      <rect x="52" y="46" width="56" height="40" fill="#8a3b2e"/><polygon points="44,48 80,22 116,48" fill="${RED_D}"/>
+      <polygon points="52,42 80,22 108,42 102,44 80,29 58,44" fill="${SNOW}"/>
+      <rect x="68" y="58" width="24" height="20" fill="#ffd66b"/><path d="M80 58v20M68 68h24" stroke="${BROWN}" stroke-width="2"/>
+      <circle cx="102" cy="16" r="3" fill="${CREAM}" opacity=".5"/><circle cx="106" cy="9" r="4" fill="${CREAM}" opacity=".35"/>`),
+    // 10 Hoffnung: moon and stars
+    svg(`<path d="M88 24A30 30 0 1 0 88 76A34 34 0 0 1 88 24z" fill="#f3dfb3" transform="translate(12 0)"/>
+      ${star(118, 34, 8)}${star(132, 62, 5)}${star(108, 78, 5)}${star(126, 18, 4)}`),
+    // 11 Wertschätzung: wreath of needles, berries and a bow
+    (() => {
+      const cx = 80, cy = 45, f = n => n.toFixed(1);
+      const greens = ["#2a6e4e", GREEN, GREEN_D];
+      const leaves = Array.from({ length: 36 }, (_, i) => {
+        const a = i * 10 * Math.PI / 180, r = 27 + (i % 2 ? 3 : -3);
+        const x = cx + r * Math.cos(a), y = cy + r * Math.sin(a), rot = i * 10 + 90 + (i % 2 ? 25 : -25);
+        return `<ellipse cx="${f(x)}" cy="${f(y)}" rx="9" ry="3.6" fill="${greens[i % 3]}" transform="rotate(${rot} ${f(x)} ${f(y)})"/>`;
+      }).join("");
+      const berries = [20, 200, 250, 320].map(deg => {
+        const a = deg * Math.PI / 180, x = cx + 27 * Math.cos(a), y = cy + 27 * Math.sin(a);
+        return [[0, 0], [4.5, 2], [1.5, -4.5]].map(([dx, dy]) => `<circle cx="${f(x + dx)}" cy="${f(y + dy)}" r="3.3" fill="${RED}"/><circle cx="${f(x + dx - 1)}" cy="${f(y + dy - 1)}" r=".9" fill="#fff" fill-opacity=".6"/>`).join("");
+      }).join("");
+      return svg(`${leaves}${berries}
+        <path d="M78 78 66 94l7-1 3 5 6-16zM82 78l12 16-7-1-3 5-6-16z" fill="${RED_D}"/>
+        <ellipse cx="68" cy="77" rx="11" ry="6" fill="${RED}" transform="rotate(-25 68 77)"/>
+        <ellipse cx="92" cy="77" rx="11" ry="6" fill="${RED}" transform="rotate(25 92 77)"/>
+        <circle cx="80" cy="78" r="4.6" fill="${RED_D}"/>`);
+    })(),
+    // 12 Stille: snowman
+    svg(`<path d="M68 48 46 38M92 48l22-10" stroke="${BROWN}" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="80" cy="72" r="20" fill="${SNOW}"/><circle cx="80" cy="48" r="14" fill="${SNOW}"/><circle cx="80" cy="30" r="10" fill="${SNOW}"/>
+      <rect x="71" y="12" width="18" height="10" fill="#222"/><rect x="67" y="20" width="26" height="3.5" rx="1.5" fill="#222"/>
+      <circle cx="76" cy="29" r="1.6" fill="#222"/><circle cx="84" cy="29" r="1.6" fill="#222"/><polygon points="80,31 92,34 80,35" fill="${FLAME}"/>
+      <rect x="69" y="38" width="22" height="5" rx="2" fill="${RED}"/><rect x="85" y="40" width="5" height="12" rx="2" fill="${RED}"/>
+      <circle cx="80" cy="52" r="1.8" fill="#222"/><circle cx="80" cy="62" r="1.8" fill="#222"/><circle cx="80" cy="72" r="1.8" fill="#222"/>`),
+    // 13 Nähe: two mugs and a heart
+    svg(`<path d="M42 52c-14 0-14 18 0 18" fill="none" stroke="${RED}" stroke-width="5"/>
+      <path d="M118 52c14 0 14 18 0 18" fill="none" stroke="${GREEN}" stroke-width="5"/>
+      <rect x="40" y="46" width="34" height="36" rx="7" fill="${RED}"/><rect x="86" y="46" width="34" height="36" rx="7" fill="${GREEN}"/>
+      <rect x="40" y="46" width="34" height="8" rx="4" fill="#fff" fill-opacity=".2"/><rect x="86" y="46" width="34" height="8" rx="4" fill="#fff" fill-opacity=".2"/>
+      <path d="M80 40C66 28 72 18 80 26c8-8 14 2 0 14z" fill="#e0626a"/>
+      <g stroke="${CREAM}" stroke-opacity=".7" stroke-width="2.6" fill="none" stroke-linecap="round">
+        <path d="M49 42c-4-4 4-7 0-12M57 42c-5-5 5-9 0-14s5-9 0-14M65 42c-4-4 4-7 0-12"/>
+        <path d="M95 42c-4-4 4-7 0-12M103 42c-5-5 5-9 0-14s5-9 0-14M111 42c-4-4 4-7 0-12"/>
+      </g>`),
+    // 14 Dankbarkeit: gingerbread heart
+    svg(`<path d="M70 30C68 12 92 12 90 30" fill="none" stroke="${RED}" stroke-width="3"/>
+      <path d="${heart}" fill="#a8683a"/>
+      <path d="${heart}" fill="none" stroke="${CREAM}" stroke-width="3" stroke-dasharray="6 5" stroke-linecap="round" transform="translate(80 52) scale(.78) translate(-80 -52)"/>`),
+    // 15 Einsamkeit: window with a candle
+    svg(`${glow(80, 66, 30)}<rect x="52" y="14" width="56" height="72" rx="3" fill="#0a0f1a" stroke="${BROWN}" stroke-width="5"/>
+      <path d="M80 14v30M52 44h56" stroke="${BROWN}" stroke-width="3"/>
+      <rect x="44" y="86" width="72" height="6" rx="2" fill="${BROWN}"/>
+      <path d="M80 64c-5-5-3-10 0-15 3 5 5 10 0 15z" fill="${FLAME}"/>
+      <rect x="75" y="66" width="10" height="20" fill="${CREAM}"/>${star(66, 28, 4)}${star(94, 26, 3)}`),
+    // 16 Neuanfang: sunrise over snow
+    svg(`<path d="M54.9 61.3 39.4 57.1M61.6 49.6 50.3 38.3M73.3 42.9 69.1 27.4M86.7 42.9 90.9 27.4M98.4 49.6 109.7 38.3M105.1 61.3 120.6 57.1" stroke="${GOLD}" stroke-width="3" stroke-linecap="round" opacity=".6"/>
+      <circle cx="80" cy="68" r="22" fill="${GOLD}"/>
+      <path d="M0 70Q40 60 80 68T160 66V100H0z" fill="${SNOW}"/><path d="M0 84Q50 74 100 84T160 80V100H0z" fill="#c9d6e6"/>
+      <polygon points="28,66 34,48 40,66" fill="${GREEN_D}"/><polygon points="126,66 131,52 136,66" fill="${GREEN_D}"/>`),
+    // 17 Mitgefühl: curved fir branch with baubles
+    (() => {
+      // cubic bezier: point and tangent angle at t
+      const P = [[14, 46], [50, 14], [98, 62], [148, 24]];
+      const at = t => {
+        const u = 1 - t, b = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
+        const d = [3 * u * u, 6 * u * t, 3 * t * t];
+        const x = b.reduce((s, w, i) => s + w * P[i][0], 0), y = b.reduce((s, w, i) => s + w * P[i][1], 0);
+        const dx = d.reduce((s, w, i) => s + w * (P[i + 1][0] - P[i][0]), 0), dy = d.reduce((s, w, i) => s + w * (P[i + 1][1] - P[i][1]), 0);
+        return { x, y, a: Math.atan2(dy, dx) };
+      };
+      const needles = Array.from({ length: 17 }, (_, i) => {
+        const { x, y, a } = at(0.04 + i * 0.058);
+        return [1.0, -1.0].map(k => `M${x.toFixed(1)} ${y.toFixed(1)}l${(13 * Math.cos(a + Math.PI + k)).toFixed(1)} ${(13 * Math.sin(a + Math.PI + k)).toFixed(1)}`).join("");
+      }).join("");
+      const g = at(0.27), r = at(0.66);
+      return svg(`<path d="M${P[0]} C${P[1]} ${P[2]} ${P[3]}" fill="none" stroke="#6b4a2b" stroke-width="3.4" stroke-linecap="round"/>
+        <path d="${needles}" fill="none" stroke="${GREEN}" stroke-width="3.4" stroke-linecap="round"/>
+        <path d="M${g.x} ${g.y}v13M${r.x} ${r.y}v11" stroke="${GOLD}" stroke-width="1.4"/>
+        <rect x="${g.x - 3}" y="${g.y + 12}" width="6" height="4" fill="${GOLD_D}"/><circle cx="${g.x}" cy="${g.y + 25}" r="9" fill="${GOLD}"/>
+        <ellipse cx="${g.x - 3}" cy="${g.y + 21}" rx="2.4" ry="3.6" fill="#fff" fill-opacity=".4" transform="rotate(25 ${g.x - 3} ${g.y + 21})"/>
+        <rect x="${r.x - 4}" y="${r.y + 10}" width="8" height="5" fill="${GOLD_D}"/><circle cx="${r.x}" cy="${r.y + 29}" r="16" fill="${RED}"/>
+        <ellipse cx="${r.x - 6}" cy="${r.y + 22}" rx="4" ry="6" fill="#fff" fill-opacity=".3" transform="rotate(25 ${r.x - 6} ${r.y + 22})"/>`);
+    })(),
+    // 18 Vergänglichkeit: snowflake
+    svg(`<g transform="translate(80 50)" stroke="${CREAM}" stroke-width="2.6" stroke-linecap="round" fill="none">${[0, 60, 120, 180, 240, 300].map(a =>
+      `<g transform="rotate(${a})"><path d="M0 0V-34M0-12l-9-9M0-12l9-9M0-23l-7-7M0-23l7-7"/></g>`).join("")}</g>
+      <circle cx="80" cy="50" r="4" fill="${CREAM}"/><circle cx="32" cy="30" r="2.4" fill="${CREAM}" opacity=".7"/><circle cx="128" cy="74" r="2.4" fill="${CREAM}" opacity=".7"/>`),
+    // 19 Glaube: shining star of Bethlehem
+    svg(`${glow(80, 48, 46)}<path d="M80 6l7 35 35 7-35 7-7 35-7-35-35-7 35-7z" fill="${GOLD}"/>
+      <path d="M80 28l3 17 17 3-17 3-3 17-3-17-17-3 17-3z" fill="#fff6d8"/>
+      <path d="M58 26l12 14M102 26 90 40M58 70l12-14M102 70 90 56" stroke="${GOLD}" stroke-width="2" opacity=".5" stroke-linecap="round"/>
+      <path d="M0 100V90Q40 80 80 91T160 88V100z" fill="#0a1220"/>`),
+    // 20 Zusammenhalt: two candy canes forming a heart
+    svg(`<g fill="none" stroke-width="10">
+        <path d="M80 90L42 50A20 20 0 0 1 80 38" stroke="${CREAM}" stroke-linecap="round"/>
+        <path d="M80 90L42 50A20 20 0 0 1 80 38" stroke="${RED}" stroke-dasharray="6 7"/>
+        <g transform="translate(160 0) scale(-1 1)">
+          <path d="M80 90L42 50A20 20 0 0 1 80 38" stroke="${CREAM}" stroke-linecap="round"/>
+          <path d="M80 90L42 50A20 20 0 0 1 80 38" stroke="${RED}" stroke-dasharray="6 7"/>
+        </g></g>
+      <ellipse cx="70" cy="84" rx="9" ry="5" fill="${GREEN}" transform="rotate(-20 70 84)"/>
+      <ellipse cx="90" cy="84" rx="9" ry="5" fill="${GREEN}" transform="rotate(20 90 84)"/><circle cx="80" cy="85" r="3.5" fill="${GREEN_D}"/>`),
+    // 21 Glück: sleigh full of presents
+    svg(`<ellipse cx="80" cy="90" rx="66" ry="7" fill="${SNOW}"/>
+      <path d="M62 29V17a4 4 0 0 1 8 0" stroke="${CREAM}" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <path d="M62 29V17a4 4 0 0 1 8 0" stroke="${RED}" stroke-width="3" fill="none" stroke-dasharray="2.500 3"/>
+      <path d="M44 52C39 42 45 33 53 30H67C75 33 81 42 76 52z" fill="#c08a52"/>
+      <path d="M52 31C49 22 55 23 57 27C58 20 63 20 62 27C66 22 71 24 68 31z" fill="#c9965f"/>
+      <path d="M70 35C76 41 78 46 76 52" stroke="#9a6a3a" stroke-width="4" fill="none" stroke-linecap="round" opacity=".7"/>
+      <path d="M48 44C48 40 50 37 53 35" stroke="#fff" stroke-opacity=".25" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <rect x="54" y="40" width="13" height="10" rx="1.500" fill="#d9a86e" stroke="#8a5a2b" stroke-width="1" stroke-dasharray="2 2"/>${star(60.500, 45, 3.800)}
+      <path d="M51 31Q60 36 69 31" stroke="${RED}" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <path d="M60 34l-3 6M60 34l3 6" stroke="${RED}" stroke-width="2.200" stroke-linecap="round"/>
+      <rect x="76" y="34" width="18" height="18" fill="#3a4f6e"/><path d="M85 34v18M76 43h18" stroke="${GOLD}" stroke-width="3"/>
+      <ellipse cx="81" cy="31" rx="5" ry="3" fill="none" stroke="${GOLD}" stroke-width="2" transform="rotate(-20 81 31)"/>
+      <ellipse cx="89" cy="31" rx="5" ry="3" fill="none" stroke="${GOLD}" stroke-width="2" transform="rotate(20 89 31)"/>
+      <rect x="95" y="40" width="13" height="12" fill="${GOLD}"/><path d="M101.500 40v12" stroke="${RED}" stroke-width="3"/>
+      <rect x="95" y="40" width="13" height="3" fill="#fff" fill-opacity=".25"/>
+      <path d="M42 52h68c2 14-6 22-20 22H56c-10 0-14-10-14-22z" fill="${RED}"/>
+      <path d="M44 58h64" stroke="${GOLD}" stroke-width="2.5"/>
+      <path d="M52 66c6 4 12 4 18 0M80 66c6 4 12 4 18 0" stroke="${GOLD}" stroke-width="2" fill="none" stroke-linecap="round"/>
+      <path d="M56 74v7M96 74v7" stroke="${GOLD_D}" stroke-width="3"/>
+      <path d="M34 82h78c13 0 14-14 4-18" fill="none" stroke="${GOLD}" stroke-width="4" stroke-linecap="round"/>
+      <ellipse cx="108" cy="52" rx="6" ry="2.8" fill="${GREEN}" transform="rotate(-25 108 52)"/><ellipse cx="113" cy="55" rx="6" ry="2.8" fill="${GREEN}" transform="rotate(30 113 55)"/>
+      <circle cx="110" cy="54" r="2.2" fill="#e63946"/><circle cx="113" cy="52" r="2.2" fill="#e63946"/>`),
+    // 22 Liebe zeigen: reindeer
+    svg(`<g stroke="#c9a15a" stroke-width="4" stroke-linecap="round" fill="none">
+        <path d="M70 38 66 22 58 12M66 22 54 20M68 30 58 30"/>
+        <path d="M90 38 94 22 102 12M94 22 106 20M92 30 102 30"/></g>
+      <ellipse cx="58" cy="46" rx="10" ry="5" fill="${BROWN}" transform="rotate(-30 58 46)"/>
+      <ellipse cx="102" cy="46" rx="10" ry="5" fill="${BROWN}" transform="rotate(30 102 46)"/>
+      <ellipse cx="80" cy="58" rx="20" ry="26" fill="${BROWN}"/><ellipse cx="80" cy="74" rx="12" ry="9" fill="#c89a6a"/>
+      <circle cx="80" cy="76" r="5.5" fill="#e63946"/><circle cx="78" cy="74" r="1.6" fill="#fff" opacity=".6"/>
+      <circle cx="71" cy="54" r="3.2" fill="#222"/><circle cx="89" cy="54" r="3.2" fill="#222"/>
+      <circle cx="72" cy="53" r="1" fill="#fff"/><circle cx="90" cy="53" r="1" fill="#fff"/>`),
+    // 23 Das Wesentliche: Santa hat
+    // brim wider than the hat, cone bends over at the tip, pompom hangs at the end
+    svg(`<path d="M46 74C44 40 70 14 98 16c12 1 20 6 20 14-6 4-12 14-12 26 0 8 4 14 10 18z" fill="${RED}"/>
+      <path d="M58 66C58 46 70 30 88 24" stroke="#fff" stroke-opacity=".2" stroke-width="5" fill="none" stroke-linecap="round"/>
+      <rect x="34" y="68" width="92" height="18" rx="9" fill="${CREAM}"/><rect x="40" y="80" width="80" height="4" rx="2" fill="#e6dcc6"/>
+      <circle cx="118" cy="32" r="10" fill="${CREAM}"/><circle cx="121" cy="35" r="4" fill="#e6dcc6"/>`),
+    // 24 Weihnachtswunder: star over the stable
+    svg(`<polygon points="80,22 60,76 100,76" fill="${GOLD}" opacity=".16"/>${star(80, 14, 11)}
+      <path d="M0 100V90Q40 82 80 90T160 88V100z" fill="#0a1220"/>
+      <rect x="54" y="50" width="52" height="38" fill="#5a3a22"/><polygon points="46,52 80,30 114,52" fill="${BROWN}"/>
+      <rect x="62" y="58" width="36" height="30" fill="#ffd66b" opacity=".35"/>
+      <rect x="66" y="69" width="28" height="6" rx="2" fill="${GOLD}"/>
+      <circle cx="73" cy="68" r="8" fill="#fff6d8" opacity=".35"/>
+      <rect x="76" y="64.500" width="17" height="9.500" rx="4.700" fill="${CREAM}"/><path d="M82 64.500v9.500M87 64.500v9.500" stroke="#d9cfb8" stroke-width="1.200"/>
+      <circle cx="73" cy="68" r="4.600" fill="#f0c9a0"/><path d="M69.500 66.500q3.500-3 7 0" stroke="#9a6b3f" stroke-width="1.400" fill="none" stroke-linecap="round"/>
+      <circle cx="71.500" cy="68.200" r=".6" fill="#6b4a2b"/><circle cx="74.500" cy="68.200" r=".6" fill="#6b4a2b"/>
+      <polygon points="66,74 94,74 90,86 70,86" fill="${BROWN}"/>`)
   ];
 
   // Fixed shuffled door order so the calendar looks like a real one
@@ -388,7 +640,7 @@
     }
 
     // Review of all messages once Advent is over (or in preview)
-    document.getElementById("review-open").hidden = !(preview || season.phase === "after");
+    document.getElementById("review-open").hidden = !adminActive;
 
     const testHint = adminDate || fixedDate
       ? ` (${adminDate ? "Admin-Datum" : "Testdatum"} ${season.date.toLocaleDateString("de-DE")})`
@@ -484,6 +736,7 @@
   function showMessage(day) {
     currentDay = day;
     const [title, quote] = messages[day - 1];
+    document.getElementById("d-image").innerHTML = images[day - 1];
     document.getElementById("d-date").textContent = `${day}. Dezember`;
     document.getElementById("d-title").textContent = title;
     document.getElementById("d-quote").textContent = `„${quote}“`;
@@ -559,7 +812,18 @@
 
   const review = document.getElementById("review");
   document.getElementById("review-list").innerHTML = messages.map(([title, quote], i) =>
-    `<li><div class="r-head">${i + 1}. Dezember · ${title}</div><div class="r-quote">„${quote}“</div></li>`).join("");
+    `<li><div class="r-img"><div class="d-image">${images[i]}</div></div><div><div class="r-head">${i + 1}. Dezember · ${title}</div><div class="r-quote">„${quote}“</div></div></li>`).join("");
+
+  // Test page ?bilder: shows all 24 pictures at once instead of the doors
+  if (params.has("bilder")) {
+    const gallery = document.getElementById("gallery");
+    gallery.innerHTML = images.map((img, i) =>
+      `<figure><div class="d-image">${img}</div><figcaption>${i + 1}. Dezember · ${messages[i][0]}</figcaption></figure>`).join("");
+    gallery.hidden = false;
+    grid.style.display = "none";
+    document.querySelector(".sub").textContent = "Bilder-Test: alle 24 Motive";
+    document.getElementById("notice").style.display = "none";
+  }
   document.getElementById("review-open").addEventListener("click", () => review.showModal());
   document.getElementById("review-close").addEventListener("click", () => review.close());
   review.addEventListener("click", e => { if (e.target === review) review.close(); });
